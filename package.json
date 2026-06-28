@@ -4,8 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npx prisma generate && next build",
+    "postinstall": "npx prisma generate",
     "start": "next start",
+    "db:push": "npx prisma db push",
+    "db:seed": "npx prisma db seed",
     "lint": "eslint"
   },
   "dependencies": {
