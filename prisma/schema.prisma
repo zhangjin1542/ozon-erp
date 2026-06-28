@@ -1,0 +1,193 @@
+// Ozon ERP - Prisma Schema
+// 基于毛子ERP竞品分析 | MVP 版本
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户 ====================
+
+model User {
+  id           String       @id @default(cuid())
+  phone        String       @unique
+  passwordHash String       @map("password_hash")
+  nickname     String?
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  shops       Shop[]
+  membership  Membership?
+  sessions    Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ==================== 店铺 ====================
+
+model Shop {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  ozonShopId  String   @map("ozon_shop_id")
+  shopName    String   @map("shop_name")
+  apiKey      String   @map("api_key")
+  clientId    String   @map("client_id")
+  status      String   @default("active") // active, inactive, error
+  syncedAt    DateTime? @map("synced_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products Product[]
+  orders   Order[]
+
+  @@map("shops")
+}
+
+// ==================== 商品 ====================
+
+model Product {
+  id            String   @id @default(cuid())
+  shopId        String   @map("shop_id")
+  ozonProductId String?  @map("ozon_product_id")
+  offerId       String   @map("offer_id")
+  title         String
+  description   String?
+  categoryId    String?  @map("category_id")
+  price         Decimal  @db.Decimal(12, 2)
+  oldPrice      Decimal? @map("old_price") @db.Decimal(12, 2)
+  currency      String   @default("RUB")
+  images        Json     @default("[]")
+  attributes    Json     @default("[]")
+  barcode       String?
+  weight        Int?     // 克
+  width         Int?     // 毫米
+  height        Int?     // 毫米
+  depth         Int?     // 毫米
+  vat           String   @default("0")  // 增值税率
+
+  // 状态
+  status        String   @default("draft") // draft, uploading, active, error, archived
+  source        String   @default("manual") // manual, batch, follow
+  sourceUrl     String?  @map("source_url")
+  ozonStatus    String?  @map("ozon_status")
+  errorMessage  String?  @map("error_message")
+
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  shop    Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variants ProductVariant[]
+
+  @@map("products")
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String  @map("product_id")
+  sku       String
+  price     Decimal? @db.Decimal(12, 2)
+  oldPrice  Decimal? @map("old_price") @db.Decimal(12, 2)
+  stock     Int     @default(0)
+  barcode   String?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_variants")
+}
+
+// ==================== 订单 ====================
+
+model Order {
+  id              String   @id @default(cuid())
+  shopId          String   @map("shop_id")
+  ozonOrderId     String   @unique @map("ozon_order_id")
+  orderNumber     String   @map("order_number")
+  postingNumber   String?  @map("posting_number")
+  status          String   // awaiting_packing, ready_to_ship, shipped, delivered, cancelled
+  buyerName       String?  @map("buyer_name")
+  buyerPhone      String?  @map("buyer_phone")
+  totalAmount     Decimal? @map("total_amount") @db.Decimal(12, 2)
+  currency        String   @default("RUB")
+  shippingAddress Json?    @map("shipping_address")
+  trackingNumber  String?  @map("tracking_number")
+  logisticsProvider String? @map("logistics_provider")
+  inProcessAt     DateTime? @map("in_process_at")
+  shippedAt       DateTime? @map("shipped_at")
+  deliveredAt     DateTime? @map("delivered_at")
+  cancelledAt     DateTime? @map("cancelled_at")
+  ozonCreatedAt   DateTime? @map("ozon_created_at")
+  syncedAt        DateTime  @default(now()) @map("synced_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  shop  Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String  @map("order_id")
+  ozonSku   String? @map("ozon_sku")
+  offerId   String? @map("offer_id")
+  name      String
+  quantity  Int
+  price     Decimal? @map("price") @db.Decimal(12, 2)
+  currency  String  @default("RUB")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+// ==================== 会员 ====================
+
+model Membership {
+  id        String    @id @default(cuid())
+  userId    String    @unique @map("user_id")
+  plan      String    @default("free") // free, monthly, yearly
+  startedAt DateTime? @map("started_at")
+  expiresAt DateTime? @map("expires_at")
+  autoRenew Boolean   @default(false) @map("auto_renew")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("memberships")
+}
+
+// ==================== 定价模板 ====================
+
+model PricingTemplate {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  name            String
+  profitRate      Decimal  @default(20) @map("profit_rate") @db.Decimal(5, 2)
+  logisticsCost   Decimal  @default(0) @map("logistics_cost") @db.Decimal(12, 2)
+  packagingCost   Decimal  @default(0) @map("packaging_cost") @db.Decimal(12, 2)
+  otherCost       Decimal  @default(0) @map("other_cost") @db.Decimal(12, 2)
+  exchangeRate    Decimal  @default(12.5) @map("exchange_rate") @db.Decimal(10, 4)
+  commissionRate  Decimal  @default(15) @map("commission_rate") @db.Decimal(5, 2)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("pricing_templates")
+}
